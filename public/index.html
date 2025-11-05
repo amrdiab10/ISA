@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenAI Realtime Voice Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2rem;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 0.95rem;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 30px;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 10px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ccc;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.connected {
+            background: #4caf50;
+        }
+
+        .status-indicator.recording {
+            background: #f44336;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px 30px;
+            font-size: 1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #d32f2f;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(244, 67, 54, 0.4);
+        }
+
+        .btn-danger:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .conversation {
+            max-height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .message {
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.user {
+            background: #e3f2fd;
+            margin-left: 20%;
+        }
+
+        .message.assistant {
+            background: #f3e5f5;
+            margin-right: 20%;
+        }
+
+        .message-header {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .message-content {
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .message.user .message-header {
+            color: #1976d2;
+        }
+
+        .message.assistant .message-header {
+            color: #7b1fa2;
+        }
+
+        .voice-selector {
+            margin-bottom: 20px;
+        }
+
+        .voice-selector label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .voice-selector select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 1rem;
+            background: white;
+            cursor: pointer;
+            transition: border-color 0.3s ease;
+        }
+
+        .voice-selector select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .error.show {
+            display: block;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎙️ Voice Assistant</h1>
+        <p class="subtitle">Real-time conversation with OpenAI (Juniper voice)</p>
+
+        <div class="error" id="error"></div>
+
+        <div class="status">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="statusText">Disconnected</span>
+        </div>
+
+        <div class="voice-selector">
+            <label for="voiceSelect">Voice:</label>
+            <select id="voiceSelect">
+                <option value="juniper">Juniper</option>
+                <option value="breeze">Breeze</option>
+                <option value="ember">Ember</option>
+                <option value="cove">Cove</option>
+                <option value="sol">Sol</option>
+            </select>
+        </div>
+
+        <div class="controls">
+            <button class="btn-primary" id="connectBtn" onclick="connect()">
+                Connect
+            </button>
+            <button class="btn-danger" id="disconnectBtn" onclick="disconnect()" disabled>
+                Disconnect
+            </button>
+            <button class="btn-primary" id="triggerResponseBtn" onclick="triggerResponse()" disabled style="background: #4caf50;">
+                Trigger Response
+            </button>
+        </div>
+
+        <div class="conversation" id="conversation">
+            <div class="empty-state">No conversation yet. Click Connect to start.</div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let mediaRecorder = null;
+        let audioContext = null;
+        let isRecording = false;
+        let conversationHistory = [];
+        const selectedVoice = document.getElementById('voiceSelect').value;
+
+        function updateStatus(status, connected = false) {
+            const indicator = document.getElementById('statusIndicator');
+            const text = document.getElementById('statusText');
+            
+            indicator.className = 'status-indicator';
+            if (connected) {
+                indicator.classList.add('connected');
+            } else if (isRecording) {
+                indicator.classList.add('recording');
+            }
+            
+            text.textContent = status;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('show');
+            setTimeout(() => {
+                errorDiv.classList.remove('show');
+            }, 5000);
+        }
+
+        function addMessage(role, content) {
+            console.log(`📝 Adding ${role} message:`, content ? content.substring(0, 50) + '...' : '(empty)');
+            const conversation = document.getElementById('conversation');
+            if (!conversation) {
+                console.error('Conversation element not found!');
+                return;
+            }
+            
+            const emptyState = conversation.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+            
+            const header = document.createElement('div');
+            header.className = 'message-header';
+            header.textContent = role === 'user' ? '👤 You' : '🤖 Assistant';
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.textContent = content || '';
+            
+            messageDiv.appendChild(header);
+            messageDiv.appendChild(contentDiv);
+            conversation.appendChild(messageDiv);
+            conversation.scrollTop = conversation.scrollHeight;
+            
+            console.log(`✅ Message added to DOM. Total messages:`, conversation.querySelectorAll('.message').length);
+        }
+
+        async function connect() {
+            try {
+                // Get microphone access
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        channelCount: 1,
+                        sampleRate: 24000,
+                        echoCancellation: true,
+                        noiseSuppression: true
+                    } 
+                });
+
+                // Set up audio context
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: 24000
+                });
+
+                // Connect to OpenAI Realtime API via server proxy
+                // API key is automatically used from server's .env file
+                const voice = document.getElementById('voiceSelect').value;
+                
+                // Create session token via server (no API key needed - uses .env)
+                const response = await fetch('/api/create-ws-token', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ voice })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Failed to create connection');
+                }
+
+                const data = await response.json();
+                // Use ws:// for localhost, wss:// for production
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}${data.wsUrl.replace(/^wss?:\/\/[^/]+/, '')}`;
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                    console.log('Connected to OpenAI Realtime API via proxy');
+                    updateStatus('Connected', true);
+                    
+                    // Reset response state
+                    hasActiveResponse = false;
+                    
+                    // Initialize audio playback system
+                    initializeAudioPlayback();
+                    
+                    // Session is already configured by the server proxy
+                    // Wait a moment for session to be fully configured
+                    setTimeout(() => {
+                        // Start audio processing
+                        processAudioStream(stream);
+                        console.log('Audio processing started');
+                    }, 500);
+                    
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('disconnectBtn').disabled = false;
+                    document.getElementById('triggerResponseBtn').disabled = false;
+                };
+
+                ws.onmessage = async (event) => {
+                    let data;
+                    
+                    // Handle both Blob and string messages
+                    if (event.data instanceof Blob) {
+                        const text = await event.data.text();
+                        data = JSON.parse(text);
+                    } else if (typeof event.data === 'string') {
+                        data = JSON.parse(event.data);
+                    } else {
+                        // Handle ArrayBuffer
+                        const text = new TextDecoder().decode(event.data);
+                        data = JSON.parse(text);
+                    }
+                    
+                    handleOpenAIMessage(data);
+                };
+
+                ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    showError('Connection error. Please check your API key and try again.');
+                    updateStatus('Error');
+                };
+
+                ws.onclose = () => {
+                    console.log('Disconnected');
+                    updateStatus('Disconnected');
+                    document.getElementById('connectBtn').disabled = false;
+                    document.getElementById('disconnectBtn').disabled = true;
+                    
+                    if (mediaRecorder) {
+                        mediaRecorder.stop();
+                        mediaRecorder = null;
+                    }
+                    
+                    if (audioContext) {
+                        audioContext.close();
+                        audioContext = null;
+                    }
+                };
+
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to access microphone. Please allow microphone access.');
+                updateStatus('Error');
+            }
+        }
+
+        function processAudioStream(stream) {
+            const source = audioContext.createMediaStreamSource(stream);
+            
+            // Use AudioWorkletNode if available (modern browsers), fallback to ScriptProcessorNode
+            try {
+                // For now, use ScriptProcessorNode (deprecated but widely supported)
+                // TODO: Implement AudioWorkletNode for better performance
+                const processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+                let audioChunkCount = 0;
+                processor.onaudioprocess = (e) => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        const inputData = e.inputBuffer.getChannelData(0);
+                        
+                        // Check if there's actual audio (not just silence)
+                        // Lower threshold to catch more audio
+                        const hasAudio = inputData.some(sample => Math.abs(sample) > 0.001);
+                        
+                        // Still send audio even if quiet, VAD will handle it
+                        // if (!hasAudio) {
+                        //     // Skip sending silence to reduce bandwidth
+                        //     return;
+                        // }
+                        
+                        const pcm16 = new Int16Array(inputData.length);
+                        
+                        for (let i = 0; i < inputData.length; i++) {
+                            const s = Math.max(-1, Math.min(1, inputData[i]));
+                            pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                        }
+                        
+                        // Convert to base64
+                        const bytes = new Uint8Array(pcm16.buffer);
+                        let binary = '';
+                        for (let i = 0; i < bytes.length; i++) {
+                            binary += String.fromCharCode(bytes[i]);
+                        }
+                        const base64 = btoa(binary);
+                        
+                        // Send audio data through WebSocket as JSON string
+                        try {
+                            ws.send(JSON.stringify({
+                                type: 'input_audio_buffer.append',
+                                audio: base64
+                            }));
+                            
+                            audioChunkCount++;
+                            if (audioChunkCount % 100 === 0) {
+                                console.log(`Sent ${audioChunkCount} audio chunks`);
+                            }
+                        } catch (error) {
+                            console.error('Error sending audio:', error);
+                        }
+                    }
+                };
+
+                source.connect(processor);
+                processor.connect(audioContext.destination);
+                isRecording = true;
+                updateStatus('Recording...', true);
+            } catch (error) {
+                console.error('Error setting up audio processing:', error);
+                showError('Failed to set up audio processing. Please refresh and try again.');
+            }
+        }
+
+        function handleOpenAIMessage(data) {
+            // Barge-in: if user starts speaking, cancel current AI response and flush audio queue
+            if (data.type === 'input_audio_buffer.speech_started') {
+                console.log('🛑 User started speaking - cancelling AI response');
+                // Cancel on the server
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'response.cancel' }));
+                }
+                // Flush audio playback queue
+                audioQueue = [];
+                nextPlayTime = audioContext ? audioContext.currentTime : 0;
+                isPlaying = false;
+                hasActiveResponse = false;
+            }
+            // Log all messages for debugging (but only type, not full object)
+            if (data.type) {
+                console.log('OpenAI message type:', data.type, data.delta ? `delta: "${data.delta.substring(0, 50)}..."` : '');
+            }
+
+            // Handle user transcription
+            if (data.type === 'conversation.item.input_audio_transcription.completed') {
+                const transcript = data.transcript;
+                if (transcript && transcript.trim()) {
+                    console.log('✅ User transcript:', transcript);
+                    addMessage('user', transcript);
+                }
+            }
+
+            // Handle errors
+            if (data.type === 'error') {
+                console.error('❌ OpenAI error:', data.error);
+                const errorMessage = data.error?.message || data.error?.code || 'Unknown error';
+                showError(`Error: ${errorMessage}`);
+            }
+
+            // Handle assistant text response (from audio transcript)
+            if (data.type === 'response.output_audio_transcript.delta') {
+                const delta = data.delta || '';
+                console.log('🔍 Received transcript delta:', delta ? `"${delta.substring(0, 30)}..."` : '(empty)');
+                if (delta && delta.trim()) {
+                    console.log('✅ Processing AI text delta:', delta.substring(0, 50));
+                    const conversation = document.getElementById('conversation');
+                    if (!conversation) {
+                        console.error('❌ Conversation element not found!');
+                        return;
+                    }
+                    
+                    const emptyState = conversation.querySelector('.empty-state');
+                    if (emptyState) {
+                        console.log('🗑️ Removing empty state');
+                        emptyState.remove();
+                    }
+                    
+                    const lastMessage = conversation.querySelector('.message.assistant:last-child');
+                    if (lastMessage) {
+                        console.log('📝 Updating existing message');
+                        const contentDiv = lastMessage.querySelector('.message-content');
+                        if (contentDiv) {
+                            contentDiv.textContent += delta;
+                            console.log('✅ Updated message content');
+                        } else {
+                            console.error('❌ Content div not found in last message');
+                        }
+                    } else {
+                        console.log('📝 Creating new assistant message');
+                        addMessage('assistant', delta);
+                    }
+                } else {
+                    console.log('⚠️ Delta is empty or whitespace, skipping');
+                }
+            }
+
+            // Handle legacy text delta (if used)
+            if (data.type === 'response.text.delta') {
+                const delta = data.delta || '';
+                if (delta.trim()) {
+                    const conversation = document.getElementById('conversation');
+                    const emptyState = conversation.querySelector('.empty-state');
+                    if (emptyState) {
+                        emptyState.remove();
+                    }
+                    
+                    const lastMessage = conversation.querySelector('.message.assistant:last-child');
+                    if (lastMessage) {
+                        const contentDiv = lastMessage.querySelector('.message-content');
+                        if (contentDiv) {
+                            contentDiv.textContent += delta;
+                        }
+                    } else {
+                        addMessage('assistant', delta);
+                    }
+                }
+            }
+
+            // Handle audio output
+            if (data.type === 'response.output_audio.delta' && data.delta) {
+                console.log('🔊 Audio delta received');
+                playAudioChunk(data.delta);
+            }
+
+            // Handle legacy audio delta (if used)
+            if (data.type === 'response.audio.delta' && data.delta) {
+                console.log('🔊 Legacy audio delta received');
+                playAudioChunk(data.delta);
+            }
+
+            // Handle response creation
+            if (data.type === 'response.created') {
+                console.log('✅ Response created');
+                hasActiveResponse = true;
+            }
+
+            // Handle response done
+            if (data.type === 'response.done') {
+                console.log('✅ Response completed');
+                hasActiveResponse = false;
+            }
+
+            // Handle input audio buffer commit (triggered by server VAD)
+            if (data.type === 'input_audio_buffer.committed') {
+                console.log('✅ Audio buffer committed by server VAD');
+                // Server VAD automatically creates responses, so we don't need to manually create one
+                // Only create if there's no active response (shouldn't happen with server VAD, but safety check)
+                if (!hasActiveResponse) {
+                    setTimeout(() => {
+                        console.log('Creating response after buffer commit (no active response)...');
+                        ws.send(JSON.stringify({
+                            type: 'response.create'
+                        }));
+                    }, 100);
+                } else {
+                    console.log('⚠️ Skipping response creation - already has active response (server VAD should handle this)');
+                }
+            }
+
+            // Handle the commit event (different event name)
+            if (data.type === 'input_audio_buffer.commit') {
+                console.log('✅ Audio buffer commit event received');
+                // Server VAD handles response creation automatically
+                // Only create manually if no active response (shouldn't be needed)
+                if (!hasActiveResponse) {
+                    setTimeout(() => {
+                        ws.send(JSON.stringify({
+                            type: 'response.create'
+                        }));
+                    }, 100);
+                }
+            }
+        }
+
+        // Improved audio playback for clean, distortion-free sound
+        let audioQueue = [];
+        let isPlaying = false;
+        let audioGainNode = null;
+        let nextPlayTime = 0;
+        const SAMPLE_RATE = 24000;
+        
+        // Track response state to prevent duplicate creation
+        let hasActiveResponse = false;
+
+        function initializeAudioPlayback() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: SAMPLE_RATE,
+                    latencyHint: 'interactive'
+                });
+            }
+
+            // Resume audio context if suspended (required by some browsers)
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+
+            // Create a gain node for smooth volume control
+            if (!audioGainNode) {
+                audioGainNode = audioContext.createGain();
+                audioGainNode.gain.value = 1.0;
+                audioGainNode.connect(audioContext.destination);
+            }
+        }
+
+        function playAudioChunk(base64Audio) {
+            if (!base64Audio || base64Audio.length === 0) return;
+
+            audioQueue.push(base64Audio);
+            
+            // Start playback if not already playing
+            if (!isPlaying) {
+                isPlaying = true;
+                // Use requestAnimationFrame for smooth start
+                requestAnimationFrame(() => playAudioQueue());
+            }
+            
+            // If queue is getting large, process immediately
+            if (audioQueue.length > 10) {
+                if (!isPlaying) {
+                    isPlaying = true;
+                    requestAnimationFrame(() => processAudioQueue());
+                }
+            }
+        }
+
+        function playAudioQueue() {
+            if (!audioContext || audioContext.state === 'closed') {
+                initializeAudioPlayback();
+            }
+
+            // Resume audio context if suspended (required by some browsers)
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+
+            // Process queue without blocking
+            requestAnimationFrame(() => {
+                processAudioQueue();
+            });
+        }
+
+        function processAudioQueue() {
+            if (audioQueue.length === 0) {
+                isPlaying = false;
+                return;
+            }
+
+            initializeAudioPlayback();
+
+            // Ensure we have a small buffer ahead for smooth playback
+            const targetBufferSize = 5; // Keep a slightly larger buffer to reduce stutter
+            const chunksToSchedule = Math.min(targetBufferSize, audioQueue.length);
+            
+            // Schedule chunks with precise timing
+            for (let i = 0; i < chunksToSchedule; i++) {
+                const base64Audio = audioQueue.shift();
+                if (!base64Audio) continue;
+
+                try {
+                    // Decode base64 to binary
+                    const binaryString = atob(base64Audio);
+                    const bytes = new Uint8Array(binaryString.length);
+                    for (let j = 0; j < binaryString.length; j++) {
+                        bytes[j] = binaryString.charCodeAt(j);
+                    }
+
+                    // Convert to Int16Array (little-endian PCM16)
+                    const pcm16 = new Int16Array(bytes.buffer);
+                    
+                    // Convert PCM16 to Float32 (-1.0 to 1.0 range) with proper normalization
+                    const float32 = new Float32Array(pcm16.length);
+                    for (let j = 0; j < pcm16.length; j++) {
+                        // Proper conversion with clamping to prevent clipping
+                        float32[j] = Math.max(-1.0, Math.min(1.0, pcm16[j] / 32768.0));
+                    }
+
+                    // Create audio buffer
+                    const audioBuffer = audioContext.createBuffer(1, float32.length, SAMPLE_RATE);
+                    audioBuffer.getChannelData(0).set(float32);
+
+                    // Create and schedule audio source
+                    const source = audioContext.createBufferSource();
+                    source.buffer = audioBuffer;
+                    source.connect(audioGainNode);
+                    
+                    // Add a small fade-in/fade-out to prevent clicks
+                    const fadeLength = Math.min(128, float32.length / 4); // 128 samples or 1/4 of buffer
+                    const channelData = audioBuffer.getChannelData(0);
+                    
+                    // Fade in
+                    for (let j = 0; j < fadeLength; j++) {
+                        channelData[j] *= (j / fadeLength);
+                    }
+                    
+                    // Fade out
+                    for (let j = float32.length - fadeLength; j < float32.length; j++) {
+                        const fadePos = (float32.length - j) / fadeLength;
+                        channelData[j] *= fadePos;
+                    }
+
+                    // Schedule playback for seamless audio with lookahead
+                    const lookAheadTime = 0.2; // 200ms lookahead for extra smoothness
+                    if (nextPlayTime < audioContext.currentTime + lookAheadTime) {
+                        nextPlayTime = audioContext.currentTime + lookAheadTime;
+                    }
+
+                    source.start(nextPlayTime);
+                    nextPlayTime += audioBuffer.duration;
+
+                } catch (error) {
+                    console.error('Error playing audio chunk:', error);
+                }
+            }
+
+            // Continue processing queue immediately if more chunks available
+            if (audioQueue.length > 0) {
+                // Use requestAnimationFrame for smooth processing
+                requestAnimationFrame(() => processAudioQueue());
+            } else {
+                // Small delay before checking again if queue is empty
+                setTimeout(() => {
+                    if (audioQueue.length > 0) {
+                        processAudioQueue();
+                    } else {
+                        isPlaying = false;
+                    }
+                }, 50);
+            }
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+            isRecording = false;
+            
+            // Reset response state
+            hasActiveResponse = false;
+            
+            // Clear audio queue and stop playback
+            audioQueue = [];
+            isPlaying = false;
+            nextPlayTime = 0;
+            
+            // Close audio context if needed
+            if (audioContext && audioContext.state !== 'closed') {
+                audioContext.close().catch(console.error);
+                audioContext = null;
+                audioGainNode = null;
+            }
+            
+            updateStatus('Disconnected');
+            document.getElementById('connectBtn').disabled = false;
+            document.getElementById('disconnectBtn').disabled = true;
+            document.getElementById('triggerResponseBtn').disabled = true;
+        }
+
+        function triggerResponse() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                if (hasActiveResponse) {
+                    showError('A response is already in progress. Please wait for it to finish.');
+                    return;
+                }
+                
+                console.log('Manually triggering response...');
+                // Commit the audio buffer
+                ws.send(JSON.stringify({
+                    type: 'input_audio_buffer.commit'
+                }));
+                
+                // Wait a moment then create response (only if no active response)
+                setTimeout(() => {
+                    if (!hasActiveResponse) {
+                        ws.send(JSON.stringify({
+                            type: 'response.create'
+                        }));
+                        console.log('Response creation triggered');
+                    } else {
+                        console.log('⚠️ Response already active, skipping manual creation');
+                    }
+                }, 200);
+            } else {
+                showError('Not connected. Please connect first.');
+            }
+        }
+
+        // Handle voice change
+        document.getElementById('voiceSelect').addEventListener('change', (e) => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'session.update',
+                    session: {
+                        voice: e.target.value
+                    }
+                }));
+            }
+        });
+    </script>
+</body>
+</html>
+

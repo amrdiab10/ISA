@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: ai-voice-assistant
+    env: node
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: SYSTEM_INSTRUCTIONS
+        sync: false
+
+
+
+
